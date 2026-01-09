@@ -7,7 +7,11 @@ from OCC.Core.BRepCheck import BRepCheck_Analyzer
 from OCC.Extend.DataExchange import read_step_file, write_step_file
 import argparse
 import sys
-sys.path.append("..")
+# Ensure project root is on sys.path so local package imports (cadlib) work when run from any CWD
+script_dir = os.path.dirname(os.path.realpath(__file__))
+project_root = os.path.abspath(os.path.join(script_dir, ".."))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
 from cadlib.extrude import CADSequence
 from cadlib.visualize import vec2CADsolid, create_CAD
 from file_utils import ensure_dir
@@ -24,10 +28,23 @@ args = parser.parse_args()
 
 src_dir = args.src
 print(src_dir)
-out_paths = sorted(glob.glob(os.path.join(src_dir, "*.{}".format(args.form))))
-if args.num != -1:
+# If the user passed a single file path, use it directly; otherwise, treat src as a folder and glob by extension
+if os.path.isfile(src_dir):
+    out_paths = [src_dir]
+else:
+    out_paths = sorted(glob.glob(os.path.join(src_dir, "*.{}".format(args.form))))
+# Apply indexing only when src is a folder
+if args.num != -1 and not os.path.isfile(src_dir):
     out_paths = out_paths[args.idx:args.idx+args.num]
-save_dir = args.src + "_step" if args.outputs is None else args.outputs
+# Default save dir: if outputs provided use it, else create a *_step folder next to input file or folder
+if args.outputs is None:
+    if os.path.isfile(src_dir):
+        base = os.path.splitext(os.path.basename(src_dir))[0]
+        save_dir = os.path.join(os.path.dirname(src_dir), base + "_step")
+    else:
+        save_dir = src_dir + "_step"
+else:
+    save_dir = args.outputs
 ensure_dir(save_dir)
 
 for path in out_paths:
@@ -54,7 +71,7 @@ for path in out_paths:
             print("detect invalid.")
             continue
     
-    name = path.split("/")[-1].split(".")[0]
+    name = os.path.splitext(os.path.basename(path))[0]
     save_path = os.path.join(save_dir, name + ".step")
     write_step_file(out_shape, save_path)
 

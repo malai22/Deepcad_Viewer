@@ -3,13 +3,40 @@ import glob
 import json
 import h5py
 import numpy as np
-from OCC.Display.SimpleGui import init_display
-from OCC.Core.gp import gp_Vec, gp_Trsf
-from OCC.Core.TopLoc import TopLoc_Location
-from OCC.Core.BRepCheck import BRepCheck_Analyzer
+import sys
+try:
+    from OCC.Display.SimpleGui import init_display
+    from OCC.Core.gp import gp_Vec, gp_Trsf
+    from OCC.Core.TopLoc import TopLoc_Location
+    from OCC.Core.BRepCheck import BRepCheck_Analyzer
+except ModuleNotFoundError as e:
+    # Provide extra diagnostics to help the user find which Python interpreter/environment is in use
+    import site
+    diag = (
+        "Python package 'OCC' (pythonocc-core) is not importable.\n"
+        "Possible causes: it's not installed in the Python interpreter you're using, or it was installed into a different Conda/env.\n\n"
+        f"Python executable: {sys.executable}\n"
+        f"sys.path (first entries): {sys.path[:5]}\n"
+        f"site.getsitepackages(): {getattr(site, 'getsitepackages', lambda: 'N/A')()}\n\n"
+        "How to fix:\n"
+        " - Install into the same interpreter: replace <python> with the path above and run:\n"
+        "     <python> -m pip install pythonocc-core\n"
+        " - Or activate the correct conda env and install there:\n"
+        "     conda activate <your_env>\n"
+        "     conda install -c conda-forge pythonocc-core\n"
+        " - Verify by running:\n"
+        "     <python> -c \"import importlib.util, sys; print(sys.executable); print(importlib.util.find_spec('OCC'))\"\n"
+        " - To check where conda installed it: `conda list pythonocc-core`\n\n"
+        "If you're still stuck, paste the output of the verify command here and I'll help further."
+    )
+    raise ModuleNotFoundError(diag) from e
 import argparse
 import sys
-sys.path.append("..")
+# Ensure project root is on sys.path so local package imports (cadlib) work when run from any CWD
+script_dir = os.path.dirname(os.path.realpath(__file__))
+project_root = os.path.abspath(os.path.join(script_dir, ".."))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
 from cadlib.extrude import CADSequence
 from cadlib.visualize import vec2CADsolid, create_CAD
 
@@ -25,7 +52,16 @@ args = parser.parse_args()
 
 src_dir = args.src
 print(src_dir)
-out_paths = sorted(glob.glob(os.path.join(src_dir, "*.{}".format(args.form))))
+# If the user passed a single file path, use it directly; otherwise, treat src as a folder and glob by extension
+if os.path.isfile(src_dir):
+    out_paths = [src_dir]
+else:
+    out_paths = sorted(glob.glob(os.path.join(src_dir, "*.{}".format(args.form))))
+
+if len(out_paths) == 0:
+    print("No files found for the given src/form. Check --src and --form.")
+    sys.exit(0)
+
 if args.num != -1:
     out_paths = out_paths[args.idx:args.idx+args.num]
 
